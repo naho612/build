@@ -9,9 +9,10 @@ def simulate_gold_prices(days=60, start_price=2000):
     np.random.seed(42)  # For reproducibility
 
     # Define phases
-    # Accumulation: 0-25 days
-    # Manipulation: 25-35 days
-    # Distribution: 35-60 days
+    # Accumulation: 0-20 days
+    # Manipulation: 20-30 days
+    # Distribution: 30-45 days
+    # Correction: 45-60 days
 
     prices = [start_price]
     dt = 1 # daily steps
@@ -20,17 +21,21 @@ def simulate_gold_prices(days=60, start_price=2000):
     # Accumulation: low drift, low volatility
     acc_mu, acc_sigma = 0.0001, 0.005
     # Manipulation: negative drift (fake out), higher volatility
-    man_mu, man_sigma = -0.005, 0.015
-    # Distribution: positive drift, moderate volatility
-    dis_mu, dis_sigma = 0.008, 0.01
+    man_mu, man_sigma = -0.01, 0.02
+    # Distribution: strong positive drift, moderate volatility
+    dis_mu, dis_sigma = 0.015, 0.01
+    # Correction: negative drift to trigger sell signal
+    cor_mu, cor_sigma = -0.012, 0.012
 
     for t in range(1, days):
-        if t <= 25:
+        if t <= 20:
             mu, sigma = acc_mu, acc_sigma
-        elif t <= 35:
+        elif t <= 30:
             mu, sigma = man_mu, man_sigma
-        else:
+        elif t <= 45:
             mu, sigma = dis_mu, dis_sigma
+        else:
+            mu, sigma = cor_mu, cor_sigma
 
         shock = np.random.normal(0, 1)
         price = prices[-1] * np.exp((mu - 0.5 * sigma**2) * dt + sigma * np.sqrt(dt) * shock)
@@ -67,12 +72,14 @@ def run_trading_simulation(df, initial_balance=10000):
         sma30 = df.loc[i, 'SMA30']
 
         # Identify AMD Phase for labeling
-        if i <= 25:
+        if i <= 20:
             phase = "Accumulation"
-        elif i <= 35:
+        elif i <= 30:
             phase = "Manipulation"
-        else:
+        elif i <= 45:
             phase = "Distribution"
+        else:
+            phase = "Correction"
 
         action = "HOLD"
 
@@ -81,16 +88,22 @@ def run_trading_simulation(df, initial_balance=10000):
             # Golden Cross Logic
             if sma7 > sma30 and position == 0:
                 # Buy
+                print(f"\n[SIGNAL] {date}: Golden Cross detected (SMA7 > SMA30).")
+                print(f"[CONFIRM] Signal confirmed. Executing BUY at ${price:.2f}...")
                 position = balance / price
                 balance = 0
                 action = "BUY"
                 ledger.append({'Date': date, 'Action': 'BUY', 'Price': price, 'Balance': balance})
+                print(f"[EXECUTE] Bought {position:.4f} units of gold. New balance: ${balance:.2f}\n")
             elif sma7 < sma30 and position > 0:
                 # Sell
+                print(f"\n[SIGNAL] {date}: Death Cross detected (SMA7 < SMA30).")
+                print(f"[CONFIRM] Signal confirmed. Executing SELL at ${price:.2f}...")
                 balance = position * price
                 position = 0
                 action = "SELL"
                 ledger.append({'Date': date, 'Action': 'SELL', 'Price': price, 'Balance': balance})
+                print(f"[EXECUTE] Sold position for ${balance:.2f}. New balance: ${balance:.2f}\n")
 
         print(f"{date:<12} | {phase:<13} | {price:8.2f} | {sma7 if not pd.isna(sma7) else 0:8.2f} | {sma30 if not pd.isna(sma30) else 0:8.2f} | {action:<6} | {balance + (position * price):10.2f}")
 
